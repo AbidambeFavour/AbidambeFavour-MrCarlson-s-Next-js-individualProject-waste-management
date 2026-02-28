@@ -1,0 +1,218 @@
+// GreenCity Waste Management System - Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User roles enum
+enum UserRole {
+  CLIENT
+  COLLECTOR
+  ADMIN
+}
+
+// Waste type enum
+enum WasteType {
+  GENERAL
+  RECYCLABLE
+  HAZARDOUS
+  ORGANIC
+}
+
+// Request status enum
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// Transaction status enum
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+// Payment method enum
+enum PaymentMethod {
+  MTN
+  ORANGE
+}
+
+// User model - base authentication and profile
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  role          UserRole  @default(CLIENT)
+  name          String
+  phone         String
+  avatar        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  client        Client?
+  collector     Collector?
+
+  @@map("users")
+}
+
+// Client model - extends User with client-specific fields
+model Client {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  location        String?
+  latitude        Float?
+  longitude       Float?
+  totalRequests   Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requests        Request[]
+  reviews         Review[]
+
+  @@map("clients")
+}
+
+// Collector model - extends User with collector-specific fields
+model Collector {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  serviceArea     String
+  vehicleInfo     String?
+  rating          Float     @default(0.0)
+  totalJobs       Int       @default(0)
+  totalEarnings   Float     @default(0.0)
+  isAvailable     Boolean   @default(true)
+  licenseNumber   String?
+  bio             String?
+  experience      Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requests        Request[]
+  reviews         Review[]
+
+  @@map("collectors")
+}
+
+// Request model - waste collection requests
+model Request {
+  id                    String        @id @default(uuid())
+  clientId              String
+  collectorId           String?
+  wasteType             WasteType     @default(GENERAL)
+  volume                String
+  address               String
+  latitude              Float?
+  longitude             Float?
+  status                RequestStatus @default(PENDING)
+  price                 Float
+  adminShare            Float
+  collectorShare        Float
+  specialInstructions   String?
+  scheduledDate         DateTime
+  scheduledTime         String?
+  imageUrls             String[]      
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  completedAt           DateTime?
+
+  // Relations
+  client                Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  collector             Collector?    @relation(fields: [collectorId], references: [id], onDelete: SetNull)
+  transaction           Transaction?
+  review                Review?
+
+  @@map("requests")
+}
+
+// Transaction model - payment records
+model Transaction {
+  id                  String            @id @default(uuid())
+  requestId           String            @unique
+  paymentMethod       PaymentMethod
+  amount              Float
+  adminShare          Float
+  collectorShare      Float
+  status              TransactionStatus @default(PENDING)
+  paymentReference    String?
+  phoneNumber         String?
+  completedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  // Relations
+  request             Request           @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@map("transactions")
+}
+
+// Review model - client ratings for collectors
+model Review {
+  id            String    @id @default(uuid())
+  requestId     String    @unique
+  clientId      String
+  collectorId   String
+  rating        Int       @default(5)
+  comment       String?
+  createdAt     DateTime  @default(now())
+
+  // Relations
+  request       Request   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  collector     Collector @relation(fields: [collectorId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+// Notification model - user notifications
+model Notification {
+  id          String    @id @default(uuid())
+  userId      String
+  title       String
+  message     String
+  type        String    @default("info")
+  isRead      Boolean   @default(false)
+  data        Json?
+  createdAt   DateTime  @default(now())
+
+  @@map("notifications")
+}
+
+// Pricing model - admin-configured prices
+model Pricing {
+  id              String    @id @default(uuid())
+  wasteType       WasteType @unique
+  basePrice       Float
+  pricePerKg      Float     @default(0)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("pricings")
+}
+
+// SystemSettings model - admin configurations
+model SystemSettings {
+  id              String    @id @default(uuid())
+  key             String    @unique
+  value           String
+  description     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("system_settings")
+}
